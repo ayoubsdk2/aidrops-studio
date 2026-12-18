@@ -1,10 +1,6 @@
 "use client";
 
-import {
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { useState } from "react";
 
 import {
   AnimatePresence,
@@ -37,112 +33,12 @@ export function VideoVault() {
   const [selected, setSelected] =
     useState<StudioVideo | null>(null);
 
-  const [activeId, setActiveId] =
-    useState<string | null>(null);
-
-  const grid = useRef<HTMLDivElement>(null);
-
   const reduceMotion = useReducedMotion();
 
   const filtered =
     filter === "All Ads"
       ? videos
       : videos.filter((video) => video.category === filter);
-
-  useEffect(() => {
-    const container = grid.current;
-
-    if (!container || selected || reduceMotion) {
-      setActiveId(null);
-      return;
-    }
-
-    const mobile = window.matchMedia(
-      "(hover: none), (pointer: coarse)"
-    );
-
-    let frame = 0;
-
-    function determineActive() {
-      if (!container || !mobile.matches || document.hidden) {
-        setActiveId(null);
-        return;
-      }
-
-      const nodes =
-        container.querySelectorAll<HTMLElement>(
-          "[data-video-id]"
-        );
-
-      let closestId: string | null = null;
-      let distance = Infinity;
-
-      nodes.forEach((node) => {
-        const rect = node.getBoundingClientRect();
-
-        const visibleHeight = Math.max(
-          0,
-          Math.min(rect.bottom, window.innerHeight) -
-            Math.max(rect.top, 0)
-        );
-
-        if (visibleHeight < Math.min(rect.height, window.innerHeight) * 0.55) {
-          return;
-        }
-
-        const center = rect.top + rect.height / 2;
-
-        const currentDistance = Math.abs(
-          center - window.innerHeight / 2
-        );
-
-        if (currentDistance < distance) {
-          distance = currentDistance;
-          closestId = node.dataset.videoId ?? null;
-        }
-      });
-
-      setActiveId(closestId);
-    }
-
-    function schedule() {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(determineActive);
-    }
-
-    schedule();
-
-    const observer = new ResizeObserver(schedule);
-
-    observer.observe(container);
-
-    window.addEventListener("scroll", schedule, {
-      passive: true,
-    });
-
-    window.addEventListener("resize", schedule);
-
-    document.addEventListener("visibilitychange", schedule);
-
-    mobile.addEventListener("change", schedule);
-
-    return () => {
-      cancelAnimationFrame(frame);
-
-      observer.disconnect();
-
-      window.removeEventListener("scroll", schedule);
-
-      window.removeEventListener("resize", schedule);
-
-      document.removeEventListener(
-        "visibilitychange",
-        schedule
-      );
-
-      mobile.removeEventListener("change", schedule);
-    };
-  }, [filter, selected, reduceMotion]);
 
   return (
     <section
@@ -162,15 +58,17 @@ export function VideoVault() {
             </h2>
 
             <p className="mt-5 max-w-2xl text-base leading-7 text-muted-foreground">
-              Different products. Different audiences. One
-              objective: earn the next second of attention.
+              Three flagship 30-second vertical AI commercials
+              crafted with full storytelling, voiceover, and
+              cinematic sound design.
             </p>
           </div>
 
           <div className="flex items-center gap-3 font-mono text-xs text-muted-foreground">
             <span className="status-light" />
 
-            {String(filtered.length).padStart(2, "0")} CONCEPTS
+            {String(filtered.length).padStart(2, "0")}{" "}
+            {filtered.length === 1 ? "COMMERCIAL" : "COMMERCIALS"}{" "}
             AVAILABLE
           </div>
         </div>
@@ -186,10 +84,7 @@ export function VideoVault() {
                 key={category}
                 type="button"
                 aria-pressed={filter === category}
-                onClick={() => {
-                  setActiveId(null);
-                  setFilter(category);
-                }}
+                onClick={() => setFilter(category)}
                 className={cn(
                   "relative shrink-0 rounded-full px-5 py-3 text-[13px] font-semibold",
                   "transition-colors duration-200",
@@ -219,8 +114,7 @@ export function VideoVault() {
 
           <motion.div
             layout={!reduceMotion}
-            ref={grid}
-            className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+            className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"
           >
             <AnimatePresence mode="popLayout">
               {filtered.map((video) => (
@@ -244,7 +138,7 @@ export function VideoVault() {
                   transition={{
                     duration: reduceMotion ? 0 : 0.35,
                   }}
-                  className="cinema-card group/card overflow-hidden p-2 transition-colors hover:border-white/20"
+                  className="cinema-card group/card flex flex-col overflow-hidden p-2 transition-colors hover:border-white/20"
                 >
                   <div
                     data-video-id={video.id}
@@ -252,29 +146,27 @@ export function VideoVault() {
                   >
                     <VideoPlayer
                       video={video}
-                      active={
-                        activeId === video.id && !selected
-                      }
+                      paused={Boolean(selected)}
                       onExpand={() => setSelected(video)}
                       className="aspect-[9/16]"
                     />
                   </div>
 
-                  <div className="px-3 pt-5 pb-4">
+                  <div className="flex flex-1 flex-col px-3 pt-5 pb-4">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <h3 className="text-[17px] font-extrabold tracking-[-0.04em]">
                           {video.client}
                         </h3>
 
-                        <p className="mt-1.5 text-xs text-muted-foreground">
-                          {video.niche}
+                        <p className="mt-1 text-xs font-medium text-white/75">
+                          {video.title}
                         </p>
                       </div>
 
                       <button
                         type="button"
-                        aria-label={`View ${video.client} strategy`}
+                        aria-label={`Open ${video.title} in theater mode`}
                         onClick={() => setSelected(video)}
                         className="flex size-9 shrink-0 items-center justify-center rounded-full border border-white/10 text-muted-foreground transition-all hover:border-primary/40 hover:text-primary"
                       >
@@ -282,18 +174,22 @@ export function VideoVault() {
                       </button>
                     </div>
 
+                    <p className="mt-3 text-[13px] leading-6 text-muted-foreground">
+                      {video.description}
+                    </p>
+
                     <div className="mt-5 border-t border-white/[0.07] pt-4">
                       <div className="mb-2 flex items-center gap-2 font-mono text-[10px] font-medium tracking-wider text-primary">
                         <Zap size={12} />
                         0–3S VISUAL HOOK
                       </div>
 
-                      <p className="min-h-[72px] text-[13px] leading-6 text-muted-foreground">
+                      <p className="text-[13px] leading-6 text-white/80">
                         {video.hookDescription}
                       </p>
                     </div>
 
-                    <div className="mt-4 flex flex-wrap items-center gap-2">
+                    <div className="mt-auto flex flex-wrap items-center gap-2 pt-5">
                       {video.platforms.map((platform) => (
                         <span
                           key={platform}
@@ -320,12 +216,12 @@ export function VideoVault() {
 
         <div className="mt-8 flex flex-col justify-between gap-3 border-t border-white/5 pt-6 text-xs text-muted-foreground sm:flex-row">
           <p>
-            Concept portfolio. Demonstration creatives for
-            illustrative purposes.
+            Original 30-second 9:16 AI commercials with full
+            voiceover &amp; sound design.
           </p>
 
           <p className="font-mono">
-            HOVER TO PLAY / TAP TO EXPLORE
+            TAP SOUND FOR AUDIO / EXPAND FOR THEATER MODE
           </p>
         </div>
       </div>

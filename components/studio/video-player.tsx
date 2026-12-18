@@ -25,7 +25,7 @@ type PlayerMode = "hero" | "card" | "theater";
 interface VideoPlayerProps {
   video: StudioVideo;
   mode?: PlayerMode;
-  active?: boolean;
+  paused?: boolean;
   onExpand?: () => void;
   className?: string;
 }
@@ -33,106 +33,166 @@ interface VideoPlayerProps {
 export function VideoPlayer({
   video,
   mode = "card",
-  active = false,
+  paused = false,
   onExpand,
   className,
 }: VideoPlayerProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLVideoElement>(null);
   const manuallyPaused = useRef(false);
 
   const reduceMotion = useReducedMotion();
 
+  const isCard = mode === "card";
+  const isHero = mode === "hero";
+  const isTheater = mode === "theater";
+
   const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(true);
+  const [muted, setMuted] = useState(!isTheater);
   const [progress, setProgress] = useState(0);
   const [duration, setDuration] = useState(0);
   const [elapsed, setElapsed] = useState(0);
   const [failed, setFailed] = useState(false);
-  const [hovered, setHovered] = useState(false);
+  const [inView, setInView] = useState(isHero || isTheater);
 
-  const isCard = mode === "card";
-  const isTheater = mode === "theater";
-
-  const play = useCallback(async () => {
-    const element = ref.current;
-
-    if (!element || element.error) return;
-
-    try {
-      await element.play();
-    } catch {
-      setPlaying(false);
-    }
+  const muteOtherVideos = useCallback((current: HTMLVideoElement) => {
+    document
+      .querySelectorAll<HTMLVideoElement>("video[data-studio-video]")
+      .forEach((item) => {
+        if (item !== current) {
+          item.muted = true;
+        }
+      });
   }, []);
+
+  const pauseOtherVideos = useCallback((current: HTMLVideoElement) => {
+    document
+      .querySelectorAll<HTMLVideoElement>("video[data-studio-video]")
+      .forEach((item) => {
+        if (item !== current) {
+          item.pause();
+        }
+      });
+  }, []);
+
+  const play = useCallback(
+    async (withSound?: boolean) => {
+      const element = ref.current;
+
+      if (!element || element.error) return;
+
+      if (withSound === true) {
+        muteOtherVideos(element);
+        element.muted = false;
+        element.volume = 1;
+        setMuted(false);
+      } else if (withSound === false) {
+        element.muted = true;
+        setMuted(true);
+      }
+
+      try {
+        await element.play();
+      } catch {
+        // Fallback to muted autoplay if the browser blocks unmuted playback
+        if (!element.muted) {
+          element.muted = true;
+          setMuted(true);
+          try {
+            await element.play();
+            return;
+          } catch {
+            setPlaying(false);
+            return;
+          }
+        }
+        setPlaying(false);
+      }
+    },
+    [muteOtherVideos]
+  );
 
   const pause = useCallback(() => {
     ref.current?.pause();
   }, []);
 
+  // Track viewport visibility for smooth muted autoplay on cards & hero
+  useEffect(() => {
+    if (isTheater) {
+      setInView(true);
+      return;
+    }
+
+    const node = containerRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") {
+      setInView(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        setInView(Boolean(entry?.isIntersecting));
+      },
+      { threshold: 0.25 }
+    );
+
+    observer.observe(node);
+
+    return () => {
+      observer.disconnect();
+    };
+  }, [isTheater]);
+
+  // Reset playback state when switching commercials in hero or theater
   useEffect(() => {
     const element = ref.current;
-
     if (!element) return;
 
-    const stopOthers = () => {
-      document
-        .querySelectorAll<HTMLVideoElement>(
-          "video[data-studio-video]"
-        )
-        .forEach((item) => {
-          if (item !== element) {
-            item.pause();
-          }
-        });
-    };
+    manuallyPaused.current = false;
+    setFailed(false);
+    setProgress(0);
+    setElapsed(0);
+    setDuration(0);
+
+    if (isTheater) {
+      pauseOtherVideos(element);
+      element.volume = 1;
+      element.muted = false;
+      setMuted(false);
+      void play(true);
+    } else {
+      element.volume = 1;
+      element.muted = true;
+      setMuted(true);
+    }
 
     const handleVisibility = () => {
       if (document.hidden) element.pause();
     };
 
-    element.addEventListener("play", stopOthers);
-
-    document.addEventListener(
-      "visibilitychange",
-      handleVisibility
-    );
+    document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
-      element.removeEventListener("play", stopOthers);
-
-      document.removeEventListener(
-        "visibilitychange",
-        handleVisibility
-      );
-
+      document.removeEventListener("visibilitychange", handleVisibility);
       element.pause();
     };
-  }, [video.videoUrl]);
+  }, [isTheater, pauseOtherVideos, play, video.videoUrl]);
 
+  // Smooth muted autoplay when visible (respecting reduced motion, modal pause & manual pause)
   useEffect(() => {
-    if (!isCard) return;
+    if (isTheater) return;
 
-    if (hovered || active) {
-      if (!reduceMotion && !manuallyPaused.current) {
+    const shouldPlay = inView && !paused && !reduceMotion;
+
+    if (shouldPlay) {
+      if (!manuallyPaused.current) {
         void play();
       }
     } else {
       pause();
-      manuallyPaused.current = false;
-
-      if (ref.current) {
-        ref.current.muted = true;
-      }
-
-      setMuted(true);
     }
-  }, [active, hovered, isCard, pause, play, reduceMotion]);
-
-  useEffect(() => {
-    if (isTheater) {
-      void play();
-    }
-  }, [isTheater, play]);
+  }, [inView, isTheater, pause, paused, play, reduceMotion, video.videoUrl]);
 
   function togglePlay() {
     const element = ref.current;
@@ -153,40 +213,42 @@ export function VideoPlayer({
 
     if (!element) return;
 
-    element.muted = !element.muted;
+    const nextMuted = !element.muted;
 
-    setMuted(element.muted);
+    if (!nextMuted) {
+      muteOtherVideos(element);
+      element.volume = 1;
+    }
+
+    element.muted = nextMuted;
+    setMuted(nextMuted);
 
     if (element.paused) {
       manuallyPaused.current = false;
-      void play();
+      void play(!nextMuted);
     }
   }
 
   function updateProgress() {
     const element = ref.current;
 
-    if (!element || !Number.isFinite(element.duration)) {
+    if (!element || !Number.isFinite(element.duration) || element.duration <= 0) {
       return;
     }
 
     setElapsed(element.currentTime);
     setDuration(element.duration);
-
-    setProgress(
-      (element.currentTime / element.duration) * 100
-    );
+    setProgress((element.currentTime / element.duration) * 100);
   }
 
   function seek(value: number) {
     const element = ref.current;
 
-    if (!element || !Number.isFinite(element.duration)) {
+    if (!element || !Number.isFinite(element.duration) || element.duration <= 0) {
       return;
     }
 
     element.currentTime = (value / 100) * element.duration;
-
     setProgress(value);
   }
 
@@ -205,14 +267,9 @@ export function VideoPlayer({
     }
   }
 
-  const localPosterId = video.id.startsWith("showreel")
-    ? "smash"
-    : video.id;
-
   return (
     <div
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      ref={containerRef}
       className={cn(
         "group/player relative isolate overflow-hidden bg-[#0b0b0e]",
         className
@@ -222,7 +279,7 @@ export function VideoPlayer({
         aria-hidden="true"
         className="absolute inset-0 -z-10 bg-cover bg-center"
         style={{
-          backgroundImage: `url("/media/${localPosterId}.jpg")`,
+          backgroundImage: `url("${video.posterUrl}")`,
         }}
       />
 
@@ -234,10 +291,15 @@ export function VideoPlayer({
         muted={muted}
         playsInline
         loop
-        preload={isCard ? "none" : "metadata"}
-        aria-label={`${video.client}: ${video.title}`}
+        autoPlay={!reduceMotion}
+        preload="metadata"
+        aria-label={video.title}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
+        onVolumeChange={(event) => {
+          const el = event.currentTarget;
+          setMuted(el.muted || el.volume === 0);
+        }}
         onTimeUpdate={updateProgress}
         onLoadedMetadata={updateProgress}
         onError={() => setFailed(true)}
@@ -249,9 +311,9 @@ export function VideoPlayer({
         )}
       />
 
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/65" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/45 via-transparent to-black/75" />
 
-      <div className="absolute inset-x-0 top-0 z-10 flex items-start justify-between p-4">
+      <div className="absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-2 p-4">
         <div className="glass-panel inline-flex items-center gap-2 rounded-full px-3 py-2 font-mono text-[10px] tracking-wider text-white">
           <span
             className={cn(
@@ -260,29 +322,30 @@ export function VideoPlayer({
             )}
           />
 
-          {isCard ? video.duration : "STUDIO REEL"}
+          {isCard ? video.duration : video.shortTitle}
 
-          {!isCard && (
-            <>
-              <span className="text-white/35">/</span>
-              {video.aspectRatio}
-            </>
-          )}
+          <span className="text-white/35">/</span>
+          {video.aspectRatio}
         </div>
 
         {!isTheater && (
           <button
             type="button"
-            className="media-control"
+            className={cn(
+              "glass-panel inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold text-white transition-all",
+              muted
+                ? "hover:border-primary/50 hover:bg-primary hover:text-black"
+                : "border-primary/50 bg-primary text-black shadow-[0_0_24px_rgba(245,158,11,0.35)]"
+            )}
             onClick={toggleSound}
-            aria-label={muted ? "Unmute video" : "Mute video"}
+            aria-label={muted ? `Unmute ${video.client}` : `Mute ${video.client}`}
+            aria-pressed={!muted}
             disabled={failed}
           >
-            {muted ? (
-              <VolumeX size={17} />
-            ) : (
-              <Volume2 size={17} />
-            )}
+            {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+            <span className="font-mono text-[10px] tracking-wider uppercase">
+              {muted ? "Sound" : "Live"}
+            </span>
           </button>
         )}
       </div>
@@ -354,11 +417,11 @@ export function VideoPlayer({
         <div className="flex items-center justify-between gap-2">
           {isCard ? (
             <div className="min-w-0">
-              <p className="mb-1 font-mono text-[9px] tracking-[0.12em] text-white/65">
-                {video.aspectRatio} / CONCEPT
+              <p className="mb-1 font-mono text-[9px] tracking-[0.12em] uppercase text-white/70">
+                {video.category} · {video.duration}
               </p>
 
-              <p className="truncate text-sm font-bold">
+              <p className="truncate text-sm font-bold text-white">
                 {video.title}
               </p>
             </div>
@@ -381,9 +444,14 @@ export function VideoPlayer({
               {isTheater && (
                 <button
                   type="button"
-                  className="media-control"
+                  className={cn(
+                    "media-control",
+                    !muted &&
+                      "!border-primary/60 !bg-primary !text-black"
+                  )}
                   onClick={toggleSound}
                   aria-label={muted ? "Unmute" : "Mute"}
+                  aria-pressed={!muted}
                 >
                   {muted ? (
                     <VolumeX size={16} />

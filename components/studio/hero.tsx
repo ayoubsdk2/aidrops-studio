@@ -12,8 +12,6 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Clock3,
-  Monitor,
-  Smartphone,
   Sparkles,
   Video,
 } from "lucide-react";
@@ -24,8 +22,8 @@ import { VideoPlayer } from "./video-player";
 import { VideoModal } from "./video-modal";
 
 import {
-  showreels,
-  type AspectRatio,
+  featuredHeroVideo,
+  videos,
   type StudioVideo,
 } from "@/data/videos";
 
@@ -38,14 +36,18 @@ const features = [
 ];
 
 export function Hero() {
-  const [ratio, setRatio] = useState<AspectRatio>("9:16");
+  const [activeId, setActiveId] = useState<string>(
+    featuredHeroVideo.id
+  );
 
   const [selected, setSelected] =
     useState<StudioVideo | null>(null);
 
   const reduceMotion = useReducedMotion();
 
-  const reel = showreels[ratio];
+  const reel =
+    videos.find((item) => item.id === activeId) ??
+    featuredHeroVideo;
 
   return (
     <section
@@ -138,114 +140,121 @@ export function Hero() {
         >
           <div className="pointer-events-none absolute top-1/2 left-1/2 -z-10 size-[85%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-orange-600/15 blur-[120px]" />
 
-          <div className="mb-5 flex items-center justify-between gap-4">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 font-mono text-[10px] tracking-[0.12em] text-muted-foreground">
               <span className="size-2 rounded-full bg-primary" />
               FEATURED SHOWREEL
             </div>
 
-            <div className="flex rounded-xl border border-white/10 bg-white/[0.03] p-1">
-              {(["9:16", "16:9"] as AspectRatio[]).map(
-                (value) => {
-                  const Icon =
-                    value === "9:16" ? Smartphone : Monitor;
+            <div
+              role="group"
+              aria-label="Switch featured commercial"
+              className="flex flex-wrap rounded-xl border border-white/10 bg-white/[0.03] p-1"
+            >
+              {videos.map((item) => {
+                const isActive = item.id === reel.id;
 
-                  return (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => setRatio(value)}
-                      aria-pressed={ratio === value}
-                      className={cn(
-                        "flex items-center gap-2 rounded-lg px-3 py-2 font-mono text-[11px] transition-colors",
-                        ratio === value
-                          ? "bg-white/10 text-primary"
-                          : "text-muted-foreground hover:text-white"
-                      )}
-                    >
-                      <Icon size={14} />
-                      {value}
-                    </button>
-                  );
-                }
-              )}
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveId(item.id)}
+                    aria-pressed={isActive}
+                    className={cn(
+                      "flex items-center gap-2 rounded-lg px-3 py-2 font-mono text-[11px] font-medium transition-colors",
+                      isActive
+                        ? "bg-white/10 text-primary"
+                        : "text-muted-foreground hover:text-white"
+                    )}
+                  >
+                    <span
+                      className="size-1.5 rounded-full"
+                      style={{
+                        backgroundColor: isActive
+                          ? item.accent
+                          : "rgba(255,255,255,0.28)",
+                      }}
+                    />
+                    {item.shortTitle}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           <div className="relative flex min-h-[450px] items-center justify-center sm:min-h-[560px] lg:min-h-[610px]">
             <div className="pointer-events-none absolute inset-x-0 top-1/2 aspect-video -translate-y-1/2 overflow-hidden rounded-[28px] border border-white/10 bg-card">
               <div
-                className="absolute inset-0 scale-110 bg-cover bg-center opacity-45 blur-[5px]"
+                className="absolute inset-0 scale-110 bg-cover bg-center opacity-45 blur-[8px] transition-all duration-500"
                 style={{
                   backgroundImage: `url("${reel.posterUrl}")`,
                 }}
               />
 
-              <div className="absolute inset-0 bg-gradient-to-r from-black/50 via-transparent to-black/40" />
+              <div className="absolute inset-0 bg-gradient-to-r from-black/60 via-black/20 to-black/50" />
 
-              <span className="absolute bottom-5 left-5 font-mono text-[10px] tracking-widest text-white/60">
-                16:9 / CINEMA
+              <span className="absolute bottom-5 left-5 font-mono text-[10px] tracking-widest uppercase text-white/65">
+                {reel.category}
               </span>
             </div>
 
             <AnimatePresence mode="wait">
               <motion.div
-                key={ratio}
+                key={reel.id}
                 initial={{ opacity: 0, scale: 0.96 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.96 }}
-                transition={{ duration: 0.3 }}
+                transition={{ duration: 0.25 }}
                 className={cn(
-                  "relative z-10 overflow-hidden rounded-[28px]",
+                  "relative z-10 w-[68%] max-w-[336px] overflow-hidden rounded-[28px]",
                   "border border-white/20 bg-black p-1.5",
-                  "shadow-[0_30px_100px_rgba(0,0,0,0.65)]",
-                  ratio === "9:16"
-                    ? "w-[65%] max-w-[330px]"
-                    : "w-full"
+                  "shadow-[0_30px_100px_rgba(0,0,0,0.65)]"
                 )}
               >
                 <VideoPlayer
                   video={reel}
                   mode="hero"
+                  paused={Boolean(selected)}
                   onExpand={() => setSelected(reel)}
-                  className={cn(
-                    "rounded-[22px]",
-                    ratio === "9:16"
-                      ? "aspect-[9/16]"
-                      : "aspect-video"
-                  )}
+                  className="aspect-[9/16] rounded-[22px]"
                 />
               </motion.div>
             </AnimatePresence>
 
-            {ratio === "9:16" && (
-              <motion.div
-                initial={{ opacity: 0, x: 15 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.4 }}
-                className="glass-panel absolute right-0 bottom-[16%] z-20 hidden rounded-2xl p-4 sm:block"
+            <motion.div
+              key={`hook-${reel.id}`}
+              initial={{ opacity: 0, x: 15 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.35 }}
+              className="glass-panel absolute right-0 bottom-[14%] z-20 hidden max-w-[215px] rounded-2xl p-4 sm:block"
+            >
+              <div className="mb-2 flex items-center gap-2">
+                <span className="status-light" />
+                <span className="font-mono text-[10px] text-primary">
+                  HOOK / 0–3S
+                </span>
+              </div>
+
+              <p className="text-xs leading-5 font-semibold text-white">
+                {reel.hookDescription}
+              </p>
+
+              <button
+                type="button"
+                onClick={() => setSelected(reel)}
+                className="mt-2.5 inline-flex items-center gap-1 font-mono text-[10px] tracking-wider uppercase text-primary transition-opacity hover:opacity-80"
               >
-                <div className="mb-2 flex items-center gap-2">
-                  <span className="status-light" />
-                  <span className="font-mono text-[10px] text-primary">
-                    HOOK / 0–3S
-                  </span>
-                </div>
-
-                <p className="text-sm font-bold">
-                  Visual first.
-                </p>
-
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Built for the feed.
-                </p>
-              </motion.div>
-            )}
+                Watch with audio
+                <ArrowUpRight size={12} />
+              </button>
+            </motion.div>
           </div>
 
-          <div className="mt-5 flex justify-between font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-            <span>AIDrops / Concept Reel</span>
-            <span>04 Industries · {reel.duration}</span>
+          <div className="mt-5 flex flex-wrap justify-between gap-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+            <span className="truncate">{reel.title}</span>
+            <span>
+              03 Commercials · {reel.aspectRatio} · {reel.duration}
+            </span>
           </div>
         </motion.div>
       </div>

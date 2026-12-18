@@ -57,15 +57,15 @@ export function VideoModal({
             <div className="px-3 pb-4 md:pr-8">
               <div className="eyebrow mb-5">
                 <Clapperboard size={15} />
-                Concept breakdown
+                {video.category}
               </div>
 
               <DialogTitle className="text-3xl font-extrabold tracking-[-0.05em]">
-                {video.client}
+                {video.title}
               </DialogTitle>
 
-              <DialogDescription className="mt-2 text-sm text-muted-foreground">
-                {video.title} — {video.niche}
+              <DialogDescription className="mt-3 text-sm leading-7 text-muted-foreground">
+                {video.description}
               </DialogDescription>
 
               <div className="mt-6 rounded-2xl border border-primary/15 bg-primary/[0.045] p-5">
@@ -80,6 +80,7 @@ export function VideoModal({
 
               <div className="mt-5 flex flex-wrap gap-2">
                 {[
+                  video.client,
                   video.aspectRatio,
                   video.duration,
                   ...video.platforms,
